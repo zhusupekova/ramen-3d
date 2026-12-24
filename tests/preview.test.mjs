@@ -8,7 +8,7 @@ test('Sezim’s Ramen renders and responds to navigation', async (t) => {
   t.after(() => server.httpServer.close());
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1360, height: 850 } });
+  const page = await browser.newPage({ locale: 'ru-RU', viewport: { width: 1360, height: 850 } });
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
