@@ -1,20 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { wetStreet } from '../three/wetStreet';
+import { nightSky } from '../three/nightSky';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { CAMERA_PRESETS, UI_COPY, type Language, type StationId } from '../data/portfolioData';
-import {
-  buildRamenShop,
-  type HologramMode,
-  type RamenShopSceneHandle,
-} from '../three/buildRamenShop';
+import { PROJECTS, CAMERA_PRESETS, UI_COPY, type Language, type StationId } from '../data/portfolioData';
+import { buildRamenShop, type HologramMode, type RamenShopSceneHandle } from '../three/buildRamenShop';
 
 export type AtmosphereMood = 'cyber' | 'izakaya' | 'vapor';
 
 interface RamenViewportProps {
+  seated: boolean;
+  capture: React.RefObject<boolean>;
+  onReady: (ready: boolean) => void;
+  projectIndex: number;
+  onProject: (index: number) => void;
   lang: Language;
   activeStation: StationId;
   bloomEnabled: boolean;
@@ -47,17 +51,15 @@ const MOOD_PALETTES: Record<
 
 const _mouse = new THREE.Vector2();
 const _projVec = new THREE.Vector3();
-const _targetCamPos = new THREE.Vector3();
-const _targetLookAt = new THREE.Vector3();
 const _targetBgCol = new THREE.Color();
 const _targetKeyCol = new THREE.Color();
 const _targetRimCol = new THREE.Color();
 
-function detectSoftwareGl(): boolean {
+function detectSoftwareGl(): boolean | null {
   try {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2');
-    if (!gl) return true;
+    if (!gl) return null;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param));
@@ -70,6 +72,8 @@ function detectSoftwareGl(): boolean {
 
 export const RamenViewport: React.FC<RamenViewportProps> = ({
   lang,
+  projectIndex,
+  onProject,
   activeStation,
   bloomEnabled,
   rainEnabled,
@@ -78,15 +82,25 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
   dispensedDrinkEvent,
   onSelectStation,
   onUserOrbitStart,
+  seated,
   focusRequestToken,
+  capture,
+  onReady,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const shopRef = useRef<RamenShopSceneHandle | null>(null);
   const [hoverTag, setHoverTag] = useState<HoverTag | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [contextLost, setContextLost] = useState(false);
 
   const langRef = useRef(lang);
   langRef.current = lang;
+
+  const onProjectRef = useRef(onProject);
+  onProjectRef.current = onProject;
+  useEffect(() => {
+    shopRef.current?.selectProject(activeStation === 'projects' ? projectIndex : -1);
+  }, [activeStation, projectIndex]);
 
   const onSelectRef = useRef(onSelectStation);
   onSelectRef.current = onSelectStation;
@@ -104,10 +118,16 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
   moodRef.current = mood;
 
   const transitionRef = useRef<{
+    id: StationId;
+    seated: boolean;
+    start: number;
     active: boolean;
     camPos: THREE.Vector3;
     lookAt: THREE.Vector3;
   }>({
+    id: 'overview',
+    seated: false,
+    start: 0,
     active: false,
     camPos: new THREE.Vector3(...CAMERA_PRESETS.overview.position),
     lookAt: new THREE.Vector3(...CAMERA_PRESETS.overview.target),
@@ -117,14 +137,23 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     const preset = CAMERA_PRESETS[activeStation];
     transitionRef.current.camPos.set(...preset.position);
     transitionRef.current.lookAt.set(...preset.target);
+    transitionRef.current.seated = seated;
+    if (seated) {
+      transitionRef.current.camPos.set(0.14, 1.79, 2.37);
+      transitionRef.current.lookAt.set(0.038, 1.47, 0.95);
+    }
+    transitionRef.current.id = activeStation;
+    transitionRef.current.start = 0;
     transitionRef.current.active = true;
-  }, [activeStation, focusRequestToken]);
+    mountRef.current?.querySelector('canvas')?.removeAttribute('data-view');
+    setHoverTag(null);
+    if (activeStation === 'projects' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      shopRef.current?.highlightBoard();
+  }, [activeStation, focusRequestToken, seated]);
 
   useEffect(() => {
     shopRef.current?.setLanguage(lang);
-    setHoverTag((prev) =>
-      prev ? { ...prev, label: CAMERA_PRESETS[prev.id].label[lang] } : null
-    );
+    setHoverTag((prev) => (prev ? { ...prev, label: CAMERA_PRESETS[prev.id].label[lang] } : null));
   }, [lang]);
 
   useEffect(() => {
@@ -142,14 +171,25 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
+    if (isSoftwareGl === null) {
+      setUnavailable(true);
+      return;
+    }
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
+    const pixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, width < 768 ? 1.35 : 1.6);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setUnavailable(true);
+      return;
+    }
     renderer.setSize(width, height);
     renderer.setPixelRatio(pixelRatio);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -161,9 +201,11 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
+      onReady(false);
       setContextLost(true);
     };
     const onContextRestored = () => {
+      onReady(true);
       setContextLost(false);
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
@@ -176,9 +218,15 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     scene.fog = fog;
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    const city = nightSky();
+    scene.add(city);
+    const tint = new THREE.Color();
+    const room = new RoomEnvironment();
+    const env = pmremGenerator.fromScene(room, 0.04);
+    room.dispose();
+    const envTex = env.texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.31;
     pmremGenerator.dispose();
 
     const getResponsiveFov = (w: number, h: number) => {
@@ -192,10 +240,14 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
       getResponsiveFov(width, height),
       width / height,
       0.1,
-      100
+      100,
     );
-    // Slight opening sweep start offset
-    camera.position.set(9.4, 6.2, 9.8);
+    camera.position.set(...CAMERA_PRESETS.overview.position);
+    const from = camera.position.clone();
+    const aim = new THREE.Vector3();
+    const destination = new THREE.Vector3();
+    let panel = 0,
+      initialPanel = 0;
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...CAMERA_PRESETS.overview.target);
@@ -204,12 +256,13 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.minPolarAngle = 0.18;
     controls.minDistance = 2.0;
-    controls.maxDistance = 16.5;
+    controls.maxDistance = 25;
     controls.enablePan = true;
     controls.panSpeed = 0.65;
 
     const cancelTransition = () => {
       transitionRef.current.active = false;
+      panel = transitionRef.current.id === 'overview' ? 0 : 1;
       onUserOrbitStartRef.current?.();
     };
     controls.addEventListener('start', cancelTransition);
@@ -221,6 +274,9 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     keyLight.position.set(7.5, 11.5, 8.0);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
+      // The sun and architecture stay fixed. Refresh moving shadows at 10 Hz.
+      keyLight.shadow.autoUpdate = false;
+      keyLight.shadow.needsUpdate = true;
       keyLight.shadow.mapSize.set(1024, 1024);
       keyLight.shadow.camera.near = 1;
       keyLight.shadow.camera.far = 30;
@@ -246,19 +302,17 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     const shop = buildRamenShop(maxAniso, pixelRatio, langRef.current);
     shopRef.current = shop;
     scene.add(shop.root);
+    const pavement = isSoftwareGl ? null : wetStreet();
+    if (pavement) scene.add(pavement);
 
     let composer: EffectComposer | null = null;
     let bloomPass: UnrealBloomPass | null = null;
     if (!isSoftwareGl) {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
-      bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(width, height),
-        0.18,
-        0.26,
-        1.05
-      );
+      bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.18, 0.26, 1.05);
       composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
     }
 
     if (!isSoftwareGl) {
@@ -269,7 +323,7 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     raycaster.layers.set(1);
 
     let hoveredStation: StationId | null = null;
-    let pointerDownPos = { x: 0, y: 0 };
+    let pointerDownPos: { x: number; y: number; id: number } | null = null;
     let lastHoverCheck = 0;
 
     const updateMouseNDC = (clientX: number, clientY: number) => {
@@ -288,11 +342,14 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      pointerDownPos = { x: e.clientX, y: e.clientY };
+      pointerDownPos =
+        e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') {
+      if (pointerDownPos && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6)
+        pointerDownPos = null;
+      if (e.pointerType === 'touch' || e.buttons) {
         setHoverTag(null);
         return;
       }
@@ -313,13 +370,15 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
           const rect = renderer.domElement.getBoundingClientRect();
           const sx = ((_projVec.x + 1) / 2) * rect.width;
           const sy = ((-_projVec.y + 1) / 2) * rect.height;
+          const row = hitId === 'projects' ? shop.projectAt(raycaster) : undefined;
+          const selected = row === undefined ? undefined : PROJECTS[row];
           setHoverTag({
             id: hitId,
-            label: preset.label[langRef.current],
-            jpLabel: preset.jpLabel,
+            label: (selected?.title ?? preset.label)[langRef.current],
+            jpLabel: selected ? selected.year : preset.jpLabel,
             accent: preset.accent,
-            x: sx,
-            y: sy,
+            x: Math.max(145, Math.min(rect.width - 145, selected ? e.clientX : sx)),
+            y: selected ? e.clientY - 10 : sy,
           });
         }
       } else {
@@ -329,12 +388,18 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (pointerDownPos?.id !== e.pointerId) return;
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      pointerDownPos = null;
       if (dist > 6) return;
 
       updateMouseNDC(e.clientX, e.clientY);
       const hitId = pickStation();
       if (hitId) {
+        if (hitId === 'projects') {
+          const row = shop.projectAt(raycaster);
+          if (row !== undefined) onProjectRef.current(row);
+        }
         onSelectRef.current(hitId);
       }
     };
@@ -349,6 +414,8 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
       const h = container.clientHeight || window.innerHeight;
       camera.fov = getResponsiveFov(w, h);
       camera.aspect = w / h;
+      transitionRef.current.start = 0;
+      transitionRef.current.active = true;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer?.setSize(w, h);
@@ -359,6 +426,7 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
+    let lastShadow = 0;
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -379,8 +447,16 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
 
     function tick() {
       if (disposed) return;
+      if (document.hidden) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
       const delta = Math.min(clock.getDelta(), 0.08);
       const elapsed = clock.elapsedTime;
+      if (!reduce.matches && elapsed - lastShadow > 0.099) {
+        keyLight.shadow.needsUpdate = true;
+        lastShadow = elapsed;
+      }
 
       // Smoothly transition atmosphere mood lighting & fog
       const palette = MOOD_PALETTES[moodRef.current];
@@ -394,41 +470,97 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
       rimLight.color.lerp(_targetRimCol, moodFactor);
       keyLight.intensity = THREE.MathUtils.damp(keyLight.intensity, palette.keyIntensity, 3.5, delta);
 
-      // Smooth damped camera preset transition
-      if (transitionRef.current.active) {
-        _targetCamPos.copy(transitionRef.current.camPos);
-        _targetLookAt.copy(transitionRef.current.lookAt);
-
-        const lambda = 4.6;
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetCamPos.x, lambda, delta);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetCamPos.y, lambda, delta);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, _targetCamPos.z, lambda, delta);
-
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, _targetLookAt.x, lambda, delta);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, _targetLookAt.y, lambda, delta);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, lambda, delta);
-
-        if (
-          camera.position.distanceTo(_targetCamPos) < 0.03 &&
-          controls.target.distanceTo(_targetLookAt) < 0.03
-        ) {
-          transitionRef.current.active = false;
+      city.material.color.lerp(
+        tint.setHex(
+          moodRef.current === 'cyber' ? 0xc6ecff : moodRef.current === 'izakaya' ? 0xffae77 : 0xffaaff,
+        ),
+        moodFactor,
+      );
+      const move = transitionRef.current;
+      if (move.active) {
+        const now = performance.now();
+        if (!move.start) {
+          move.start = now;
+          from.copy(camera.position);
+          aim.copy(controls.target);
+          initialPanel = panel;
         }
+        const t = reduce.matches ? 1 : Math.min(1, (now - move.start) / 780);
+        const ease = t * t * (3 - 2 * t);
+        const overview = move.id === 'overview';
+        const portrait = camera.aspect < 1 && (overview || container!.clientWidth < 768);
+        destination.copy(move.camPos);
+        if (move.seated) {
+          if (portrait) destination.set(0.12, 2.15, 2.97);
+        } else if (portrait) {
+          if (overview) destination.set(4.9, 5.3, Math.max(10, 7.58 / camera.aspect));
+          else
+            destination
+              .sub(move.lookAt)
+              .multiplyScalar(Math.max(1, 0.9 / camera.aspect))
+              .add(move.lookAt);
+        } else if (!overview) {
+          destination
+            .sub(move.lookAt)
+            .multiplyScalar(Math.max(move.id === 'projects' ? 1.23 : 1.05, 1.87 / camera.aspect))
+            .add(move.lookAt);
+        }
+        camera.position.lerpVectors(from, destination, ease);
+        controls.target.lerpVectors(aim, move.lookAt, ease);
+        panel = THREE.MathUtils.lerp(initialPanel, overview ? 0 : 1, ease);
+        move.active = t < 1;
       }
-
+      const w = container!.clientWidth,
+        h = container!.clientHeight;
+      const sheet = w < 768 && h > w;
+      const dx = sheet ? 0 : panel * Math.min(197, w * 0.195);
+      const dy = sheet ? panel * h * 0.23 : h * 0.022;
+      if (
+        camera.view?.offsetX !== dx ||
+        camera.view?.offsetY !== dy ||
+        camera.view?.fullWidth !== w ||
+        camera.view?.fullHeight !== h
+      )
+        camera.setViewOffset(w, h, dx, dy, w, h);
+      controls.minDistance = move.seated || move.active ? 0.82 : 2;
       controls.update();
-      shop.update(elapsed, delta, hoveredStation, rainEnabledRef.current);
+      shop.update(
+        reduce.matches ? 0 : elapsed,
+        reduce.matches ? 0 : delta,
+        hoveredStation,
+        rainEnabledRef.current && !reduce.matches,
+      );
 
       if (bloomPass) {
         bloomPass.enabled = bloomEnabledRef.current;
       }
 
+      if (pavement)
+        pavement.visible = rainEnabledRef.current && w >= 768 && !move.seated && move.id === 'overview';
       if (isSoftwareGl || !composer) {
         renderer.render(scene, camera);
       } else {
         composer.render();
       }
 
+      // Capture before the browser clears the drawing buffer, without preserving it on every frame.
+      const currentView = move.seated ? 'counter' : move.id;
+      if (!move.active && renderer.domElement.dataset.view !== currentView) {
+        renderer.domElement.dataset.view = currentView;
+      }
+      if (capture.current) {
+        capture.current = false;
+        const fileName =
+          'sezims-ramen-' + moodRef.current + '-' + (move.seated ? 'counter' : move.id) + '.png';
+        renderer.domElement.toBlob((blob) => {
+          if (!blob || disposed) return;
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = fileName;
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        }, 'image/png');
+      }
       if (isSoftwareGl) {
         afterDraw(tick);
       } else {
@@ -436,6 +568,7 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
       }
     }
 
+    onReady(true);
     tick();
 
     return () => {
@@ -451,8 +584,15 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       controls.dispose();
+      pavement?.geometry.dispose();
+      pavement?.dispose();
       shop.dispose();
-      envTex.dispose();
+      env.dispose();
+      city.material.map?.dispose();
+      city.material.dispose();
+      city.geometry.dispose();
+      keyLight.shadow.dispose();
+      composer?.passes.forEach((pass) => pass.dispose());
       composer?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -476,26 +616,27 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
                 className="h-2 w-2 rounded-full shrink-0"
                 style={{ backgroundColor: hoverTag.accent }}
               />
-              <span className="font-display text-xs font-semibold text-white">
-                {hoverTag.label}
-              </span>
-              <span className="font-mono-tech text-[11px] text-slate-400">
-                {hoverTag.jpLabel}
-              </span>
+              <span className="font-display text-xs font-semibold text-white">{hoverTag.label}</span>
+              <span className="font-mono-tech text-[11px] text-slate-400">{hoverTag.jpLabel}</span>
             </div>
           </div>
         </div>
       )}
 
+      {unavailable && (
+        <div role="status" className="fallback">
+          {lang === 'ru'
+            ? '3D недоступно. Откройте проекты, статьи или информацию об авторе в меню.'
+            : '3D is unavailable. Explore projects, articles and the author profile in the menu.'}
+        </div>
+      )}
       {contextLost && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0b0e17] p-6 text-center">
           <div className="max-w-md rounded-xl border border-white/10 bg-[#111827] p-6">
             <h2 className="font-display text-lg font-bold text-white">
               {UI_COPY.contextPausedTitle[lang]}
             </h2>
-            <p className="mt-2 text-sm text-slate-300">
-              {UI_COPY.contextPausedBody[lang]}
-            </p>
+            <p className="mt-2 text-sm text-slate-300">{UI_COPY.contextPausedBody[lang]}</p>
           </div>
         </div>
       )}

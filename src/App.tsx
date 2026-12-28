@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Soup } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { RamenViewport, type AtmosphereMood } from './components/RamenViewport';
 import { StationModal } from './components/StationModal';
@@ -40,17 +41,18 @@ function getInitialLanguage(): Language {
   try {
     const saved = localStorage.getItem(LANG_STORAGE_KEY);
     if (saved === 'ru' || saved === 'en') return saved;
-    if (typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru')) {
-      return 'ru';
-    }
   } catch {
-    // ignore storage/navigator errors
+    // The browser language remains available when storage is blocked.
   }
-  return 'en';
+  return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru')
+    ? 'ru'
+    : 'en';
 }
 
 export default function App() {
   const [lang, setLang] = useState<Language>(getInitialLanguage);
+  const [projectIndex, setProjectIndex] = useState(0);
+  const [seated, setSeated] = useState(false);
   const [activeStation, setActiveStation] = useState<StationId>('overview');
   const [focusRequestToken, setFocusRequestToken] = useState(0);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -82,6 +84,7 @@ export default function App() {
   const handleSelectStation = useCallback((station: StationId) => {
     ramenAudio.playCameraGlide();
     setTourActive(false);
+    setSeated(false);
     setActiveStation(station);
     setFocusRequestToken((t) => t + 1);
   }, []);
@@ -89,6 +92,7 @@ export default function App() {
   const handleResetOverview = useCallback(() => {
     ramenAudio.playCameraGlide();
     setTourActive(false);
+    setSeated(false);
     setActiveStation('overview');
     setFocusRequestToken((t) => t + 1);
   }, []);
@@ -109,37 +113,40 @@ export default function App() {
 
   const handleToggleTour = useCallback(() => {
     ramenAudio.playNeonClick();
-    setTourActive((prev) => {
-      const next = !prev;
-      if (next) {
-        setActiveStation('projects');
-        setFocusRequestToken((t) => t + 1);
-      }
-      return next;
-    });
-  }, []);
+    if (!tourActive) {
+      setSeated(false);
+      setActiveStation('projects');
+      setFocusRequestToken((t) => t + 1);
+    }
+    setTourActive(!tourActive);
+  }, [tourActive]);
 
-  // Guided camera tour cycle
   useEffect(() => {
     if (!tourActive) return;
-    const timer = window.setInterval(() => {
-      setActiveStation((prev) => {
-        const idx = TOUR_SEQUENCE.indexOf(prev);
-        const nextStation = TOUR_SEQUENCE[(idx + 1) % TOUR_SEQUENCE.length];
-        ramenAudio.playCameraGlide();
-        setFocusRequestToken((t) => t + 1);
-        return nextStation;
-      });
+    const timer = window.setTimeout(() => {
+      const next = TOUR_SEQUENCE[TOUR_SEQUENCE.indexOf(activeStation) + 1] ?? 'overview';
+      ramenAudio.playCameraGlide();
+      setActiveStation(next);
+      setFocusRequestToken((t) => t + 1);
+      if (next === 'overview') setTourActive(false);
     }, 4500);
-    return () => window.clearInterval(timer);
-  }, [tourActive]);
+    return () => window.clearTimeout(timer);
+  }, [tourActive, activeStation]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.repeat ||
+        (e.target as HTMLElement)?.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)
+      )
+        return;
 
-      if (e.key === 'Escape' && (activeStation !== 'overview' || tourActive)) {
+      if (e.key === 'Escape' && (activeStation !== 'overview' || tourActive || seated)) {
         handleResetOverview();
       } else if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey) {
         setDockCollapsed((prev) => !prev);
@@ -158,6 +165,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     activeStation,
+    seated,
     handleResetOverview,
     handleSelectStation,
     handleSetLanguage,
@@ -172,12 +180,23 @@ export default function App() {
     };
   }, []);
 
+  const capture = React.useRef(false);
+  const [canCapture, setCanCapture] = useState(false);
   const currentPreset = CAMERA_PRESETS[activeStation];
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#0b0e17]">
+    <main
+      data-station={activeStation}
+      data-seated={seated}
+      className="relative h-screen w-screen overflow-hidden bg-[#0b0e17]"
+    >
       {/* Full-viewport 3D Three.js Ramen Shop Diorama */}
       <RamenViewport
+        seated={seated}
+        projectIndex={projectIndex}
+        onProject={setProjectIndex}
+        capture={capture}
+        onReady={setCanCapture}
         lang={lang}
         activeStation={activeStation}
         bloomEnabled={bloomOn}
@@ -190,55 +209,62 @@ export default function App() {
         focusRequestToken={focusRequestToken}
       />
 
-      {/* Minimal Top-Left Brand Badge + Instant RU / EN Language Switcher */}
-      <header className="pointer-events-none fixed left-3 top-3 z-20 max-w-[calc(100vw-1.5rem)] md:left-5 md:top-4 md:max-w-[calc(100vw-2.5rem)]">
-        <div className="pointer-events-auto inline-flex items-center gap-3 rounded-xl border border-white/12 bg-[#0c111e]/90 px-3 py-2 shadow-lg md:px-4 md:py-2.5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="font-display text-sm font-bold tracking-tight text-white whitespace-nowrap md:text-lg">
-                {UI_COPY.brandName[lang]}
-              </h1>
-              <span className="font-mono-tech text-[11px] text-pink-300 whitespace-nowrap md:text-xs">
-                {UI_COPY.brandSub[lang]}
-              </span>
-            </div>
-            <p className="mt-0.5 text-[11px] text-slate-300 truncate md:text-xs">
-              <span className="hidden md:inline">
-                {currentPreset.hint[lang]} · {UI_COPY.keysHintSuffix[lang]}
-              </span>
-              <span className="md:hidden">{UI_COPY.mobileHint[lang]}</span>
-            </p>
-          </div>
-
-          {/* Language Switcher (RU / EN) */}
-          <div
-            role="group"
-            aria-label="Language switcher"
-            className="flex items-center rounded-lg border border-white/10 bg-white/5 p-0.5 shrink-0"
-          >
-            {(['ru', 'en'] as const).map((code) => {
-              const active = lang === code;
-              return (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => handleSetLanguage(code)}
-                  className={`min-h-[30px] rounded-md px-2 py-1 font-mono-tech text-[11px] font-semibold uppercase transition-colors cursor-pointer whitespace-nowrap ${
-                    active
-                      ? 'bg-pink-500 text-white'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {code}
-                </button>
-              );
-            })}
+      <header className="mast">
+        <div className="signature">
+          <span className="seal">
+            <Soup size={28} />
+          </span>
+          <div>
+            <h1>{UI_COPY.brandName[lang]}</h1>
+            <small>
+              {UI_COPY.brandSub[lang]}　/　{lang === 'ru' ? 'Портфолио' : 'Portfolio'}
+            </small>
           </div>
         </div>
+        <div className="languages">
+          {(['ru', 'en'] as const).map((code) => (
+            <button key={code} aria-pressed={lang === code} onClick={() => handleSetLanguage(code)}>
+              {code}
+            </button>
+          ))}
+        </div>
       </header>
+      {activeStation === 'overview' && (
+        <div className="hint">
+          {!seated && <span>{currentPreset.hint[lang]}</span>}
+          <div className="view-actions">
+            <button onClick={() => handleSelectStation('projects')}>
+              {lang === 'ru' ? 'Смотреть проекты' : 'View projects'} ↗
+            </button>
+            {canCapture && (
+              <button
+                className="seat"
+                aria-pressed={seated}
+                onClick={() => {
+                  setSeated(!seated);
+                  setTourActive(false);
+                  ramenAudio.playCameraGlide();
+                }}
+              >
+                <Soup size={16} />
+                {lang === 'ru'
+                  ? seated
+                    ? 'Общий план'
+                    : 'За стойкой'
+                  : seated
+                    ? 'Full view'
+                    : 'At the counter'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Station Interactive Drawer */}
       <StationModal
+        projectIndex={projectIndex}
+        onProject={setProjectIndex}
+        onInteract={() => setTourActive(false)}
         lang={lang}
         activeStation={activeStation}
         hologramMode={hologramMode}
@@ -268,6 +294,13 @@ export default function App() {
         }}
         onToggleTour={handleToggleTour}
         onCycleMood={handleCycleMood}
+        onCapture={
+          canCapture
+            ? () => {
+                capture.current = true;
+              }
+            : undefined
+        }
         onResetOverview={handleResetOverview}
       />
     </main>

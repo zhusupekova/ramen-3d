@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @layer base {
   :root {
@@ -50,4 +50,497 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+:root {
+  --paper: #fff1d9;
+  --peach: #ffac80;
+  --ink: #101425;
+  --line: 1px solid #ffecd52e;
+  --edge: max(20px, env(safe-area-inset-bottom));
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+}
+main {
+  height: 100dvh;
+  color: var(--paper);
+}
+button {
+  cursor: pointer;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #8effef;
+  outline-offset: -3px;
+}
+.mast,
+.signature,
+.languages,
+.hint,
+.tools,
+.dock nav,
+.dock nav button,
+.fold,
+.seal {
+  display: flex;
+  align-items: center;
+}
+[hidden] {
+  display: none !important;
+}
+.mast {
+  position: fixed;
+  inset: max(22px, env(safe-area-inset-top)) 28px auto;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 21;
+}
+.signature {
+  gap: 13px;
+  text-shadow: 0 2px 8px #050512;
+}
+.seal {
+  width: 49px;
+  height: 49px;
+  justify-content: center;
+  background: #fe9268;
+  border-radius: 50%;
+  color: #221725;
+  transform: rotate(-8deg);
+}
+h1 {
+  font: bold 28px/1.12 var(--font-display);
+  letter-spacing: -0.04em;
+}
+.signature small {
+  color: #ffbc99;
+  font: 600 10px/1.5 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+.languages,
+.tools,
+.dock nav,
+.fold {
+  background: #0f1323f7;
+  border: var(--line);
+  box-shadow: 0 6px 22px #06081142;
+  border-radius: 18px;
+  pointer-events: auto;
+}
+.languages {
+  padding: 3px;
+  border-radius: 30px;
+}
+.languages button {
+  width: 44px;
+  height: 40px;
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 24px;
+}
+.languages [aria-pressed='true'],
+.dock nav [aria-current] {
+  background: var(--paper);
+  color: var(--ink);
+}
+.hint {
+  position: fixed;
+  left: 30px;
+  top: 100px;
+  gap: 8px;
+  font-size: 12px;
+  color: #dee2f4;
+  flex-wrap: wrap;
+  width: 300px;
+  text-shadow: 0 2px 4px #050512;
+}
+.hint button {
+  height: 44px;
+  padding: 0 18px;
+  margin-top: 6px;
+  background: var(--peach);
+  color: #281525;
+  border-radius: 24px;
+  font-size: 14px;
+  font-weight: 650;
+  text-shadow: none;
+  transition: transform 0.22s;
+}
+.hint button:hover {
+  transform: translateY(-3px);
+}
+.dock {
+  position: fixed;
+  bottom: var(--edge);
+  left: 0;
+  width: 100%;
+  z-index: 35;
+  pointer-events: none;
+}
+.dock nav {
+  width: fit-content;
+  max-width: 96vw;
+  margin: auto;
+  padding: 6px;
+  gap: 3px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.dock nav button {
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-width: 84px;
+  height: 60px;
+  border-radius: 13px;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 0 10px;
+  transition: background 0.2s;
+}
+.dock nav button:not([aria-current]):hover,
+.tools button:hover,
+.languages button:hover:not([aria-pressed='true']) {
+  background: #ffffff20;
+}
+.fold {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 54px;
+  height: 28px;
+  border-radius: 15px 15px 0 0;
+  justify-content: center;
+  border-bottom: 0;
+}
+.folded .fold {
+  border-radius: 24px;
+  height: 44px;
+  border: var(--line);
+}
+.tools {
+  position: fixed;
+  right: 28px;
+  top: 90px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+}
+.tools button {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 12px;
+  position: relative;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  background: none;
+  border: 0;
+  color: #ece8ef;
+  border-radius: 12px;
+}
+.tools button[aria-pressed='true'] {
+  background: #283145;
+  color: #85eee4;
+}
+.tools svg {
+  width: 19px;
+  height: 19px;
+  color: inherit;
+}
+.tools button span {
+  position: absolute;
+  right: 110%;
+  background: var(--ink);
+  padding: 7px 12px;
+  border-radius: 10px;
+  opacity: 0;
+  pointer-events: none;
+}
+.tools button:is(:hover, :focus-visible) span {
+  opacity: 1;
+}
+main:has(aside) .tools {
+  right: auto;
+  left: 22px;
+}
+main:has(aside) .tools span {
+  right: auto;
+  left: 110%;
+}
+main aside {
+  top: 88px;
+  bottom: calc(var(--edge) + 86px);
+  width: min(420px, 43vw);
+  background: #111628fa;
+  border: var(--line);
+  border-radius: 20px;
+  animation: arrive 0.32s ease-out;
+  user-select: text;
+}
+aside h2 {
+  font-size: 24px;
+  color: var(--paper);
+}
+aside .ramen-scroll {
+  overscroll-behavior: contain;
+}
+aside .ramen-scroll p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.fallback {
+  position: absolute;
+  inset: 38% 10% auto;
+  text-align: center;
+  font-size: 18px;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (max-width: 1000px) {
+  .dock nav button {
+    min-width: 68px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .hint span,
+  .hint svg {
+    display: none;
+  }
+}
+@media (max-width: 767px), (max-height: 540px) {
+  :root {
+    --edge: max(8px, env(safe-area-inset-bottom));
+  }
+  .mast {
+    inset: max(10px, env(safe-area-inset-top)) 12px auto;
+  }
+  .signature {
+    gap: 8px;
+  }
+  .seal {
+    width: 36px;
+    height: 36px;
+  }
+  .seal svg {
+    width: 22px;
+  }
+  h1 {
+    font-size: 20px;
+  }
+  .signature small {
+    font-size: 8px;
+  }
+  .languages button {
+    height: 36px;
+    width: 38px;
+  }
+  .dock nav {
+    max-width: 98vw;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    width: 100%;
+    padding: 3px;
+    gap: 2px;
+  }
+  .dock nav button {
+    min-width: 0;
+    height: 46px;
+    gap: 2px;
+    padding: 0;
+    font-size: 11px;
+  }
+  .dock nav svg {
+    height: 17px;
+  }
+  .tools,
+  main:has(aside) .tools {
+    top: max(64px, calc(env(safe-area-inset-top) + 50px));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    flex-direction: row;
+    padding: 1px 5px;
+    gap: 1px;
+    border-radius: 28px;
+  }
+  .tools button {
+    width: 44px;
+    height: 40px;
+    border-radius: 22px;
+  }
+  .tools button span {
+    display: none;
+  }
+  .hint {
+    top: auto;
+    bottom: calc(var(--edge) + 140px);
+    left: 50%;
+    width: auto;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+  main aside {
+    top: auto;
+    bottom: calc(var(--edge) + 130px);
+    width: auto;
+    max-height: 42dvh;
+  }
+  main:has(.folded) aside {
+    bottom: calc(var(--edge) + 50px);
+  }
+  .fallback {
+    top: 30%;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .dock nav {
+    display: flex;
+    width: fit-content;
+  }
+  .dock nav button {
+    min-width: 60px;
+    padding: 0 5px;
+  }
+  .tools,
+  main:has(aside) .tools {
+    top: 9px;
+    left: auto;
+    right: 110px;
+    transform: none;
+  }
+  .tools button {
+    width: 36px;
+  }
+  main aside {
+    left: auto;
+    right: 6px;
+    width: 44vw;
+    top: 60px;
+    bottom: 70px;
+    max-height: none;
+  }
+  .hint {
+    left: 12px;
+    top: 54px;
+    bottom: auto;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.hint span {
+  max-width: 220px;
+  line-height: 1.6;
+}
+.hint {
+  flex-direction: column;
+  align-items: flex-start;
+}
+main[data-station='arcade'] aside {
+  max-height: calc(100dvh - 230px);
+}
+@media (max-width: 767px) and (orientation: portrait) {
+  main[data-station='arcade'] aside {
+    height: min(64dvh, 530px);
+  }
+  main[data-station='arcade'] aside canvas {
+    max-height: 31dvh;
+    object-fit: contain;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  main[data-station='arcade'] aside {
+    max-height: none;
+  }
+}
+@media (max-width: 680px) and (orientation: landscape) {
+  .signature div {
+    display: none;
+  }
+  .dock nav {
+    display: flex;
+  }
+}
+main[data-station='arcade'] aside button {
+  touch-action: none;
+}
+@media (max-width: 767px) and (orientation: portrait) {
+  main[data-station='arcade'] aside {
+    max-height: calc(100dvh - 245px);
+  }
+}
+@media (min-width: 768px) and (max-width: 1100px) and (min-height: 541px) {
+  main:has(aside) .tools {
+    top: 86px;
+    left: 12px;
+    flex-direction: row;
+    gap: 0;
+    padding: 2px;
+  }
+}
+@media (max-width: 767px) {
+  .tools button {
+    width: min(44px, 12.6vw);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .tools button {
+    width: min(36px, 8vw);
+  }
+}
+.view-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+}
+.hint .seat {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #111729ed;
+  color: var(--paper);
+  border: var(--line);
+}
+.hint .seat:hover,
+.hint .seat[aria-pressed='true'] {
+  border-color: var(--peach);
+  color: var(--peach);
+}
+@media (max-width: 420px) {
+  .hint button {
+    padding-inline: 13px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .view-actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+}
+main[data-seated='true'] .mast::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 125px;
+  z-index: -1;
+  background: linear-gradient(#080715bc, transparent);
 }

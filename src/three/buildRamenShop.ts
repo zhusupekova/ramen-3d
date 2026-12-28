@@ -1,7 +1,11 @@
+import {createSezim} from './sezim';
+import { shopDetails } from './shopDetails';
+import { arcadeSign } from './arcadeSign';
+import { streetLight, paperGlow } from './streetLight';
 import * as THREE from 'three';
 import type { Language, StationId } from '../data/portfolioData';
 import {
-  createAboutScreenTexture,
+  boardRows, createAboutScreenTexture,
   createArcadeMarqueeTexture,
   createArcadeScreenCanvas,
   createArticlesTerminalTexture,
@@ -14,6 +18,7 @@ import {
   createOpenSignTexture,
   createPosterWallTexture,
   createProjectsBoardTexture,
+  deliveryBadge,
   createSidewalkTexture,
   createVendingDisplayTexture,
   createVerticalKanjiSignTexture,
@@ -52,6 +57,9 @@ export interface RamenShopSceneHandle {
   setHologramMode: (mode: HologramMode) => void;
   setLanguage: (lang: Language) => void;
   triggerDrinkDrop: (colorHex: string) => void;
+  projectAt: (ray:THREE.Raycaster) => number | undefined;
+  selectProject: (index:number) => void;
+  highlightBoard: () => void;
   update: (
     elapsed: number,
     delta: number,
@@ -198,8 +206,8 @@ export function buildRamenShop(
   const sidewalkMat = track(
     new THREE.MeshStandardMaterial({
       map: sidewalkTex,
-      roughness: 0.68,
-      metalness: 0.14,
+      roughness: 0.42,
+      metalness: 0.24,
     })
   );
   const sidewalkSlab = new THREE.Mesh(
@@ -270,6 +278,23 @@ export function buildRamenShop(
   addContactShadow(3.2, 2.42, 0.9, 1.65, -0.78);
   [-0.95, 0.0, 0.95].forEach((sx) => addContactShadow(sx, 1.62, 0.56, 0.56));
 
+  const reflections = track(new THREE.MeshBasicMaterial({
+    map:track(streetLight()), transparent:true, blending:THREE.AdditiveBlending,
+    opacity:.68, depthWrite:false, toneMapped:false
+  }));
+  const lightPool = new THREE.Mesh(track(new THREE.PlaneGeometry(8.6,2.62)),reflections);
+  lightPool.rotation.x=-Math.PI/2;
+  lightPool.position.set(0,.005,2.48);
+  groundGroup.add(lightPool);
+
+  const trayShade = track(new THREE.PlaneGeometry(1,1));
+  for(const [x,z,w,d] of [[.05,.98,.52,.46],[.46,.98,.34,.25],[-.32,.96,.31,.22],[-.666,1.012,.28,.24],[1.349,1.012,.28,.24]]){
+    const shade = new THREE.Mesh(trayShade,contactShadowMat);
+    shade.position.set(x,x===.05?1.129:1.122,z);
+    shade.rotation.x=-Math.PI/2;
+    shade.scale.set(w,d,1);
+    root.add(shade);
+  }
   // Manhole cover
   const manhole = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.42, 0.42, 0.025, 20)),
@@ -406,10 +431,15 @@ export function buildRamenShop(
   // Rear ramen delivery cargo box
   const cargoBox = new THREE.Mesh(
     track(new THREE.BoxGeometry(0.42, 0.36, 0.42)),
-    track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.15 }))
+    [crimsonVinylMat]
   );
   cargoBox.position.set(0, 0.78, -0.52);
   cargoBox.castShadow = true;
+  const badgeMat = track(new THREE.MeshStandardMaterial({map:track(deliveryBadge()),roughness:.5}));
+  cargoBox.material = [badgeMat,badgeMat,crimsonVinylMat,chromeMat,badgeMat,badgeMat];
+  const lid = new THREE.Mesh(track(new THREE.BoxGeometry(.446,.052,.446)),crimsonVinylMat);
+  lid.position.y=.176;
+  cargoBox.add(lid);
   const tailLight = new THREE.Mesh(
     track(new THREE.BoxGeometry(0.16, 0.06, 0.04)),
     track(new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 2.0 }))
@@ -494,6 +524,14 @@ export function buildRamenShop(
   counterFrontBase.castShadow = true;
   counterFrontBase.receiveShadow = true;
   shopGroup.add(counterFrontBase);
+  const slats = track(new THREE.InstancedMesh(
+    track(new THREE.BoxGeometry(.069,.86,.038)),woodFrameMat,36));
+  const matrix = new THREE.Matrix4();
+  for(let i=0;i<36;i++) slats.setMatrixAt(i,matrix.makeTranslation((i-17.5)*.096,.54,1.072));
+  shopGroup.add(slats);
+  const edge = new THREE.Mesh(track(new THREE.BoxGeometry(3.69,.018,.016)),brassMat);
+  edge.position.set(0,1.059,1.325);
+  shopGroup.add(edge);
 
   const pillarGeo = track(new THREE.BoxGeometry(0.16, 2.85, 0.16));
   const leftPillar = new THREE.Mesh(pillarGeo, woodFrameMat);
@@ -507,6 +545,7 @@ export function buildRamenShop(
   const counterTopMat = track(
     new THREE.MeshStandardMaterial({
       map: woodCounterTex,
+      bumpMap:woodCounterTex, bumpScale:.013,
       roughness: 0.42,
       metalness: 0.08,
     })
@@ -531,7 +570,7 @@ export function buildRamenShop(
     })
   );
   const openSign = new THREE.Mesh(track(new THREE.PlaneGeometry(0.68, 0.34)), openSignMat);
-  openSign.position.set(-1.22, 0.62, 1.068);
+  openSign.position.set(-1.22, 0.62, 1.106);
   shopGroup.add(openSign);
 
   // Countertop Condiment Bottles (Soy Sauce, Chili Oil) & Chopstick Box
@@ -625,68 +664,7 @@ export function buildRamenShop(
   bambooSteamer.castShadow = true;
   shopGroup.add(bambooSteamer);
 
-  // Articulated Cyber-Chef Bot working inside the Kitchen
-  const chefGroup = new THREE.Group();
-  chefGroup.position.set(-0.45, 0.12, -0.68);
-  shopGroup.add(chefGroup);
-
-  const chefBodyMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.45 })
-  );
-  const chefApronMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75, metalness: 0.1 })
-  );
-  const chefTorso = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.18, 0.22, 0.68, 16)),
-    chefApronMat
-  );
-  chefTorso.position.y = 0.82;
-  chefTorso.castShadow = true;
-
-  const chefHeadGroup = new THREE.Group();
-  chefHeadGroup.position.set(0, 1.32, 0);
-  const chefHead = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.34, 0.28, 0.3)),
-    chefBodyMat
-  );
-  chefHead.castShadow = true;
-  const chefVisor = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(0.26, 0.11)),
-    track(
-      new THREE.MeshStandardMaterial({
-        color: 0x22d3ee,
-        emissive: 0x22d3ee,
-        emissiveIntensity: 1.8,
-      })
-    )
-  );
-  chefVisor.position.set(0, 0.01, 0.155);
-  const chefBandana = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.36, 0.08, 0.32)),
-    crimsonVinylMat
-  );
-  chefBandana.position.set(0, 0.11, 0);
-  chefHeadGroup.add(chefHead, chefVisor, chefBandana);
-
-  // Chef stirring arm + ladle
-  const chefArmGroup = new THREE.Group();
-  chefArmGroup.position.set(0.24, 1.05, 0.04);
-  const chefArm = new THREE.Mesh(
-    track(new THREE.CapsuleGeometry(0.05, 0.28, 6, 10)),
-    chefBodyMat
-  );
-  chefArm.rotation.x = Math.PI / 3;
-  chefArm.position.set(0, -0.06, -0.14);
-  const ladleShaft = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.012, 0.012, 0.45, 8)),
-    woodFrameMat
-  );
-  ladleShaft.rotation.x = 0.4;
-  ladleShaft.position.set(0, -0.12, -0.34);
-  chefArmGroup.add(chefArm, ladleShaft);
-
-  chefGroup.add(chefTorso, chefHeadGroup, chefArmGroup);
-
+  const chef = track(createSezim(shopGroup));
   // Warm interior pendant lamps
   const pendantMat = track(
     new THREE.MeshStandardMaterial({
@@ -857,15 +835,28 @@ export function buildRamenShop(
     new THREE.Vector2(0, 0.04),
   ];
   const ceramicMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.18, metalness: 0.06 })
+    new THREE.MeshStandardMaterial({ color: 0xffedd3, roughness: 0.18, metalness: 0.06 })
   );
   const bowlMesh = new THREE.Mesh(track(new THREE.LatheGeometry(bowlProfile, 28)), ceramicMat);
   bowlMesh.castShadow = true;
   bowlGroup.add(bowlMesh);
 
+  // Fine oil beads break up the highlights across the broth.
+  const soupCanvas=document.createElement('canvas');
+  soupCanvas.width=soupCanvas.height=256;
+  const soup=soupCanvas.getContext('2d')!;
+  soup.fillStyle='#a64109';soup.fillRect(0,0,256,256);
+  for(let i=0;i<420;i++){
+    const r=.55+Math.random()**3*5;
+    soup.beginPath();soup.arc(Math.random()*256,Math.random()*256,r,0,Math.PI*2);
+    soup.fillStyle=i%3?'#ffb32d9f':'#de5718a0';soup.fill();
+    soup.lineWidth=.65;soup.strokeStyle='#ffe6a59f';soup.stroke();
+  }
+  const brothMap=track(new THREE.CanvasTexture(soupCanvas));
+  brothMap.colorSpace=THREE.SRGBColorSpace;
   const brothMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xd97706,
+      map:brothMap, bumpMap:brothMap, bumpScale:.004,
       emissive: 0x78350f,
       emissiveIntensity: 0.35,
       roughness: 0.12,
@@ -886,10 +877,10 @@ export function buildRamenShop(
 
   const eggYolk = new THREE.Mesh(
     track(new THREE.SphereGeometry(0.028, 12, 10)),
-    track(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25 }))
+    track(new THREE.MeshStandardMaterial({ color: 0xf76a06, roughness: 0.31 }))
   );
-  eggYolk.scale.set(1, 0.55, 1);
-  eggYolk.position.set(0.07, 0.172, 0.03);
+  eggYolk.scale.set(1.13, .67, 1.13);
+  eggYolk.position.set(0.07, 0.179, 0.03);
 
   const chashu = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.055, 0.055, 0.015, 16)),
@@ -904,17 +895,7 @@ export function buildRamenShop(
   nori.position.set(0, 0.2, -0.14);
   nori.rotation.x = -0.25;
 
-  const chopstickGeo = track(new THREE.CylinderGeometry(0.005, 0.003, 0.36, 8));
-  const cs1 = new THREE.Mesh(chopstickGeo, woodFrameMat);
-  cs1.rotation.z = Math.PI / 2;
-  cs1.rotation.y = 0.12;
-  cs1.position.set(0.02, 0.205, 0.16);
-  const cs2 = new THREE.Mesh(chopstickGeo, woodFrameMat);
-  cs2.rotation.z = Math.PI / 2;
-  cs2.rotation.y = 0.06;
-  cs2.position.set(0.02, 0.205, 0.185);
-
-  bowlGroup.add(eggWhite, eggYolk, chashu, nori, cs1, cs2);
+  bowlGroup.add(eggWhite,eggYolk,chashu,nori);
   shopGroup.add(bowlGroup);
 
   // Under-counter warm LED accent strip
@@ -928,7 +909,7 @@ export function buildRamenShop(
       })
     )
   );
-  underCounterLed.position.set(0, 1.015, 1.22);
+  underCounterLed.position.set(0, 1.015, 1.31);
   shopGroup.add(underCounterLed);
 
   // Composite 8-part Waving Maneki-Neko (Lucky Cat) seated on counter right
@@ -1022,7 +1003,7 @@ export function buildRamenShop(
     return new THREE.Points(geo, steamMat);
   };
 
-  const bowlSteam = createSteamPoints(24, 0.09);
+  const bowlSteam = createSteamPoints(42, 0.09);
   bowlSteam.position.set(0.05, 1.3, 0.98);
   shopGroup.add(bowlSteam);
 
@@ -1048,21 +1029,35 @@ export function buildRamenShop(
         side: THREE.DoubleSide,
       })
     );
-    const panel = new THREE.Mesh(track(new THREE.PlaneGeometry(0.56, 0.62)), mat);
-    panel.position.set(-0.98 + idx * 0.64, 2.22, 1.18);
+    const cloth = track(new THREE.PlaneGeometry(.59,.62,28,5));
+    const vertices = cloth.attributes.position;
+    for(let i=0;i<vertices.count;i++){
+      const x=vertices.getX(i), drop=.31-vertices.getY(i);
+      vertices.setZ(i, (.014+.018*drop)*Math.sin(33*x+idx)+.008*Math.sin(61*x));
+      vertices.setY(i,vertices.getY(i)+drop*.018*Math.cos(34*x+idx));
+    }
+    cloth.computeVertexNormals();
+    const panel = new THREE.Mesh(cloth,mat);
+    panel.scale.y=.66;
+    panel.position.set(-0.98 + idx * 0.64, 2.32, 1.18);
     panel.castShadow = true;
     norenPanels.push(panel);
     shopGroup.add(panel);
   });
 
   const lanterns: THREE.Group[] = [];
+  const glowMaterial=track(new THREE.SpriteMaterial({
+    map:track(paperGlow()),color:0xff6924,opacity:.38,
+    blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false
+  }));
+  track(shopDetails(shopGroup,glowMaterial));
   const lanternData = [
     { x: -1.55, kanji: '麺' },
     { x: 1.55, kanji: '味' },
   ];
   lanternData.forEach((ld) => {
     const lg = new THREE.Group();
-    lg.position.set(ld.x, 2.45, 1.72);
+    lg.position.set(ld.x*1.068, 2.45, 1.72);
 
     const cord = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.01, 0.01, 0.24, 8)),
@@ -1095,16 +1090,25 @@ export function buildRamenShop(
     );
     capBot.position.y = -0.68;
 
-    lg.add(cord, body, capTop, capBot);
+    const halo=new THREE.Sprite(glowMaterial);
+    halo.position.copy(body.position);
+    halo.scale.set(1.24,1.38,1);
+    lg.add(cord, body, capTop, capBot,halo);
     lanterns.push(lg);
     shopGroup.add(lg);
   });
 
   // =========================================================================
+  // Warm bulbs along the eaves, with just one draw call for the row.
+  const bulbs = track(new THREE.InstancedMesh(track(new THREE.SphereGeometry(.033,10,7)),
+    track(new THREE.MeshBasicMaterial({color:0xffcd83,toneMapped:false})),17));
+  for(let i=0;i<17;i++) bulbs.setMatrixAt(i,matrix.makeTranslation((i-8)*.23,2.5,2.045));
+  shopGroup.add(bulbs);
+
   // 6. NEON SIGNS & INTERACTIVE DIGITAL DISPLAYS
   // =========================================================================
   const mainSignGroup = new THREE.Group();
-  mainSignGroup.position.set(-0.25, 3.92, 0.72);
+  mainSignGroup.position.set(-0.55, 4.35, 0.72);
   const mainSignBacking = new THREE.Mesh(
     track(new THREE.BoxGeometry(3.26, 1.24, 0.16)),
     darkSteelMat
@@ -1124,16 +1128,17 @@ export function buildRamenShop(
     mainSignFaceMat
   );
   mainSignFace.position.z = 0.085;
-  const strutGeo = track(new THREE.CylinderGeometry(0.035, 0.035, 0.45, 10));
+  const strutGeo = track(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 10));
   const strut1 = new THREE.Mesh(strutGeo, darkSteelMat);
-  strut1.position.set(-1.1, -0.72, 0);
+  strut1.position.set(-1.1, -0.94, 0);
   const strut2 = new THREE.Mesh(strutGeo, darkSteelMat);
-  strut2.position.set(1.1, -0.72, 0);
+  strut2.position.set(1.1, -0.94, 0);
   mainSignGroup.add(mainSignBacking, mainSignFace, strut1, strut2);
   shopGroup.add(mainSignGroup);
 
   const bladeSignGroup = new THREE.Group();
-  bladeSignGroup.position.set(2.14, 2.75, 0.85);
+  bladeSignGroup.position.set(2.14, 3.17, 1.02);
+  bladeSignGroup.rotation.y = -.58;
   const bladeBacking = new THREE.Mesh(
     track(new THREE.BoxGeometry(0.12, 1.72, 0.56)),
     darkSteelMat
@@ -1169,8 +1174,8 @@ export function buildRamenShop(
 
   // STATION 1: PROJECTS BOARD
   const projectsMonitorGroup = new THREE.Group();
-  projectsMonitorGroup.position.set(-0.35, 2.95, 1.48);
-  projectsMonitorGroup.rotation.x = 0.14;
+  projectsMonitorGroup.position.set(-0.35, 3.24, 1.91);
+  projectsMonitorGroup.rotation.x = -0.05;
   const projFrame = new THREE.Mesh(
     track(new THREE.BoxGeometry(1.92, 1.16, 0.12)),
     darkSteelMat
@@ -1190,10 +1195,16 @@ export function buildRamenShop(
     projScreenMat
   );
   projScreen.position.z = 0.065;
+  projScreen.layers.enable(RAYCAST_LAYER);
   projectsMonitorGroup.add(projFrame, projScreen);
   shopGroup.add(projectsMonitorGroup);
+  const glint = new THREE.Mesh(track(new THREE.PlaneGeometry(.32,.024)),
+    track(new THREE.MeshBasicMaterial({color:0xffce83, transparent:true, depthWrite:false})));
+  projectsMonitorGroup.add(glint);
+  glint.visible = false;
+  let sweep = 1;
 
-  registerStation('projects', [2.05, 1.28, 0.45], [-0.35, 2.95, 1.48], 0, [projScreenMat]);
+  registerStation('projects', [2.05, 1.28, 0.45], [-0.35, 3.24, 1.91], 0, [projScreenMat]);
 
   // STATION 2: ABOUT ME SCREEN
   const aboutGroup = new THREE.Group();
@@ -1297,7 +1308,7 @@ export function buildRamenShop(
   // 7. ROOFTOP HOLOGRAM DISH & PARTICLE RAMEN BOWL
   // =========================================================================
   const holoGroup = new THREE.Group();
-  holoGroup.position.set(1.05, 3.12, -0.55);
+  holoGroup.position.set(1.47, 3.12, -0.55);
   root.add(holoGroup);
 
   const dishProfile = [
@@ -1411,7 +1422,7 @@ export function buildRamenShop(
   const holoPoints = new THREE.Points(holoGeo, holoShaderMat);
   holoBowlGroup.add(holoPoints);
 
-  registerStation('hologram', [1.55, 1.85, 1.55], [1.05, 4.1, -0.55], 0, [emitterRingMat]);
+  registerStation('hologram', [1.55, 1.85, 1.55], [1.47, 4.1, -0.55], 0, [emitterRingMat]);
 
   // =========================================================================
   // 8. RETRO ARCADE MACHINE (Left Sidewalk)
@@ -1558,12 +1569,22 @@ export function buildRamenShop(
   root.add(vendGroup);
 
   const vendBodyMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.36, metalness: 0.32 })
+    new THREE.MeshStandardMaterial({ color: 0x215461, roughness: 0.32, metalness: 0.45 })
   );
   const vendCabinet = new THREE.Mesh(
     track(new THREE.BoxGeometry(1.18, 2.24, 0.88)),
     vendBodyMat
   );
+  // Recessed side grille with enamel trim on the street-facing side.
+  const slot = track(new THREE.BoxGeometry(.015,.022,.55));
+  for (let i=0; i<9; i++) {
+    const vent = new THREE.Mesh(slot, darkSteelMat);
+    vent.position.set(.59,-.92+i*.053,0);
+    vendCabinet.add(vent);
+  }
+  const stripe = new THREE.Mesh(track(new THREE.BoxGeometry(.016, .034, .86)), brassMat);
+  stripe.position.set(.59,.84,0);
+  vendCabinet.add(stripe);
   vendCabinet.position.y = 1.12;
   vendCabinet.castShadow = true;
   vendCabinet.receiveShadow = true;
@@ -1663,6 +1684,12 @@ export function buildRamenShop(
     acFans.push(blades);
     root.add(ac);
   });
+
+  const marquee=track(arcadeSign());
+  root.add(marquee.group);
+  marquee.panel.layers.enable(RAYCAST_LAYER);
+  marquee.panel.userData.stationId='arcade';
+  hitboxes.push(marquee.panel);
 
   // Back-Left Utility Power Pole + Streetlamp + String Fairy Lights
   const poleGroup = new THREE.Group();
@@ -1779,7 +1806,7 @@ export function buildRamenShop(
   for (let i = 0; i < fireflyCount; i++) {
     const bx = (Math.random() - 0.5) * 7.6;
     const by = 0.5 + Math.random() * 4.4;
-    const bz = -1.8 + Math.random() * 4.8;
+    const bz = Math.abs(bx)<2.1 ? 2.26+Math.random()*.92 : -1.8 + Math.random() * 4.8;
     fireflyPos[i * 3] = bx;
     fireflyPos[i * 3 + 1] = by;
     fireflyPos[i * 3 + 2] = bz;
@@ -1796,7 +1823,8 @@ export function buildRamenShop(
   const fireflyMat = track(
     new THREE.PointsMaterial({
       color: 0xfde68a,
-      size: 0.055,
+      map:glowMaterial.map,
+      size: 0.078,
       transparent: true,
       opacity: 0.72,
       blending: THREE.AdditiveBlending,
@@ -1809,12 +1837,12 @@ export function buildRamenShop(
   // =========================================================================
   // 11. LIGHTS ATTACHED TO SHOP
   // =========================================================================
-  const kitchenLight = new THREE.PointLight(0xff9b42, 4.4, 6.4, 1.6);
+  const kitchenLight = new THREE.PointLight(0xffaa62, 1.65, 6.4, 1.6);
   kitchenLight.position.set(0, 2.25, -0.4);
   shopGroup.add(kitchenLight);
 
-  const counterGlow = new THREE.PointLight(0xff4d8d, 1.6, 4.2, 1.8);
-  counterGlow.position.set(-0.2, 2.3, 1.8);
+  const counterGlow = new THREE.PointLight(0xffd8b3, .93, 4.2, 1.8);
+  counterGlow.position.set(-0.49, 2.17, 1.64);
   shopGroup.add(counterGlow);
 
   const vendGlow = new THREE.PointLight(0x34d399, 1.15, 3.6, 1.8);
@@ -1858,6 +1886,11 @@ export function buildRamenShop(
     drinkDropTimer = 1.2;
   };
 
+  let selected = -1;
+  const redrawBoard = () => {
+    drawProjectsBoard(projectsTex.image as HTMLCanvasElement, currentLang, selected);
+    projectsTex.needsUpdate = true;
+  };
   let lastScreenDraw = -1;
 
   const setLanguage = (lang: Language) => {
@@ -1865,8 +1898,7 @@ export function buildRamenShop(
     drawMainNeonSign(mainSignTex.image as HTMLCanvasElement, lang);
     mainSignTex.needsUpdate = true;
 
-    drawProjectsBoard(projectsTex.image as HTMLCanvasElement, lang);
-    projectsTex.needsUpdate = true;
+    redrawBoard();
 
     drawAboutScreen(aboutTex.image as HTMLCanvasElement, lang);
     aboutTex.needsUpdate = true;
@@ -1892,6 +1924,15 @@ export function buildRamenShop(
     hoveredStation: StationId | null,
     rainEnabled: boolean
   ) => {
+    if (!delta) sweep = 1;
+    sweep = Math.min(1,sweep + delta / .85);
+    glint.visible = sweep < 1;
+    glint.position.set((sweep-.5)*1.6,.55,.068);
+    glint.material.opacity = Math.sin(sweep*Math.PI);
+    chef.update(elapsed);
+    // Subtle variations from the warm lamps, independent of frame rate.
+    counterGlow.intensity = .93 + .019*Math.sin(elapsed*1.38) + .008*Math.sin(elapsed*4.7);
+    kitchenLight.intensity = 1.65 + .055*Math.sin(elapsed*1.86);
     // Rotate rooftop hologram bowl smoothly
     holoBowlGroup.rotation.y += delta * 0.52 * holoShaderMat.uniforms.uSpeed.value;
     holoShaderMat.uniforms.uTime.value = elapsed;
@@ -1905,11 +1946,6 @@ export function buildRamenShop(
 
     // Rising steam particles
     steamMat.uniforms.uTime.value = elapsed;
-
-    // Cyber-chef gentle stirring & head scan motion
-    chefArmGroup.rotation.x = Math.sin(elapsed * 3.1) * 0.16;
-    chefArmGroup.rotation.z = Math.cos(elapsed * 3.1) * 0.1;
-    chefHeadGroup.rotation.y = Math.sin(elapsed * 0.9) * 0.28;
 
     // Lucky Maneki-Neko beckoning paw wave
     nekoPawPivot.rotation.x = Math.sin(elapsed * 4.2) * 0.42 - 0.15;
@@ -1928,6 +1964,7 @@ export function buildRamenShop(
     ffAttr.needsUpdate = true;
 
     // Rain & wet puddle ripples
+    reflections.opacity=THREE.MathUtils.damp(reflections.opacity,rainEnabled ? .42 : .10,5,delta || 1);
     rainPoints.visible = rainEnabled;
     rainMat.uniforms.uTime.value = elapsed;
     puddleRippleMat.uniforms.uTime.value = elapsed;
@@ -1939,6 +1976,7 @@ export function buildRamenShop(
     );
 
     // Dispensed drink can drop bounce animation
+    if (!delta && drinkDropTimer > 0) drinkDropTimer = .0001;
     if (drinkDropTimer > 0) {
       drinkDropTimer = Math.max(0, drinkDropTimer - delta);
       const t = 1 - drinkDropTimer / 1.2;
@@ -1962,7 +2000,7 @@ export function buildRamenShop(
     });
 
     // Update live Arcade & Credits CRT screens (~15fps)
-    if (elapsed - lastScreenDraw > 0.065) {
+    if (elapsed - lastScreenDraw > .10 || elapsed < lastScreenDraw) {
       lastScreenDraw = elapsed;
       drawArcadeAttractFrame(
         arcadeScreen.ctx,
@@ -2005,6 +2043,19 @@ export function buildRamenShop(
     setLanguage,
     triggerDrinkDrop,
     update,
+    projectAt(ray) {
+      const uv = ray.intersectObject(projScreen,false)[0]?.uv;
+      if (!uv || uv.x < .035 || uv.x > .965) return;
+      const y = (1-uv.y)*projectsTex.image.height - boardRows.top;
+      const index = Math.floor(y/boardRows.pitch);
+      if (index>=0 && index<boardRows.count && y%boardRows.pitch<boardRows.height) return index;
+    },
+    selectProject(index) {
+      if (index === selected) return;
+      selected = index;
+      redrawBoard();
+    },
+    highlightBoard: () => { sweep = 0; },
     dispose,
   };
 }

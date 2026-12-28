@@ -1,5 +1,13 @@
 import React from 'react';
 import {
+  Store,
+  FolderOpen,
+  UserRound,
+  Orbit,
+  Gamepad2,
+  CupSoda,
+  Newspaper,
+  CodeXml,
   ChevronDown,
   ChevronUp,
   CloudRain,
@@ -7,6 +15,7 @@ import {
   Palette,
   Pause,
   RotateCcw,
+  Camera,
   Sparkles,
   Volume2,
   VolumeX,
@@ -30,6 +39,7 @@ interface BottomDockProps {
   onToggleRain: () => void;
   onToggleTour: () => void;
   onCycleMood: () => void;
+  onCapture?: () => void;
   onResetOverview: () => void;
 }
 
@@ -43,6 +53,17 @@ const STATION_ORDER: StationId[] = [
   'articles',
   'credits',
 ];
+
+const icons = {
+  overview: Store,
+  projects: FolderOpen,
+  about: UserRound,
+  hologram: Orbit,
+  arcade: Gamepad2,
+  vending: CupSoda,
+  articles: Newspaper,
+  credits: CodeXml,
+};
 
 export const BottomDock: React.FC<BottomDockProps> = ({
   lang,
@@ -61,133 +82,70 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onToggleTour,
   onCycleMood,
   onResetOverview,
+  onCapture,
 }) => {
+  const actions = [
+    {
+      icon: tourActive ? Pause : Compass,
+      label: tourActive ? UI_COPY.tourStop : UI_COPY.tourStart,
+      pressed: tourActive,
+      run: onToggleTour,
+    },
+    { icon: Palette, label: UI_COPY.moods[mood], run: onCycleMood },
+    { icon: CloudRain, label: UI_COPY.rain, pressed: rainOn, run: onToggleRain },
+    {
+      icon: audioOn ? Volume2 : VolumeX,
+      label: audioOn ? UI_COPY.soundOn : UI_COPY.soundOff,
+      pressed: audioOn,
+      run: onToggleAudio,
+    },
+    { icon: Sparkles, label: UI_COPY.bloom, pressed: bloomOn, run: onToggleBloom },
+    { icon: RotateCcw, label: UI_COPY.reset, run: onResetOverview },
+    ...(onCapture
+      ? [{ icon: Camera, label: { en: 'Save scene as PNG', ru: 'Сохранить кадр PNG' }, run: onCapture }]
+      : []),
+  ];
   return (
-    <div
-      className={`fixed bottom-2.5 left-1/2 z-30 -translate-x-1/2 w-[calc(100vw-1rem)] max-w-[96vw] md:bottom-4 md:w-auto transition-transform duration-300 ease-out ${
-        collapsed ? 'translate-y-[calc(100%-30px)]' : 'translate-y-0'
-      }`}
-    >
-      {/* Collapse / Expand Tab */}
-      <div className="flex justify-center">
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1.5 rounded-t-lg border border-b-0 border-white/15 bg-[#0c111e]/92 px-3 py-1 text-[11px] font-medium text-slate-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {collapsed ? (
-            <>
-              <ChevronUp className="h-3.5 w-3.5" />
-              <span>{UI_COPY.showControls[lang]}</span>
-            </>
-          ) : (
-            <>
-              <ChevronDown className="h-3.5 w-3.5" />
-              <span>{UI_COPY.hideControls[lang]}</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* Main Horizontal Dock */}
-      <div className="no-scrollbar flex flex-nowrap items-center justify-start gap-1.5 overflow-x-auto rounded-xl border border-white/15 bg-[#0c111e]/92 px-2 py-1.5 shadow-2xl md:flex-wrap md:justify-center md:overflow-visible md:px-2.5 md:py-2">
-        <div className="flex flex-nowrap items-center gap-1 md:flex-wrap md:justify-center">
-          {STATION_ORDER.map((id) => {
-            const preset = CAMERA_PRESETS[id];
-            const isActive = activeStation === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onSelectStation(id)}
-                className={`min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer md:min-h-0 ${
-                  isActive
-                    ? 'bg-white text-slate-950 font-semibold'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {preset.dockLabel[lang]}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="mx-1 h-5 w-px shrink-0 bg-white/15" />
-
-        {/* Utility Actions */}
-        <div className="flex flex-nowrap items-center gap-1">
+    <div className={collapsed ? 'dock folded' : 'dock'}>
+      <button
+        className="fold"
+        onClick={onToggleCollapse}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? UI_COPY.showControls[lang] : UI_COPY.hideControls[lang]}
+      >
+        {collapsed ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+      </button>
+      <nav hidden={collapsed} aria-label={lang === 'ru' ? 'Станции' : 'Stations'}>
+        {STATION_ORDER.map((id) => {
+          const Icon = icons[id];
+          const preset = CAMERA_PRESETS[id];
+          const isActive = activeStation === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelectStation(id)}
+              aria-current={isActive ? 'page' : undefined}
+            >
+              <Icon size={20} strokeWidth={1.7} />
+              {preset.dockLabel[lang]}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="tools" hidden={collapsed}>
+        {actions.map(({ icon: Icon, label, pressed, run }, index) => (
           <button
+            key={index}
             type="button"
-            onClick={onToggleTour}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer md:min-h-0 ${
-              tourActive
-                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white'
-            }`}
+            aria-label={label[lang]}
+            aria-pressed={pressed}
+            onClick={run}
           >
-            {tourActive ? <Pause className="h-3.5 w-3.5" /> : <Compass className="h-3.5 w-3.5 text-emerald-300" />}
-            <span>{tourActive ? UI_COPY.tourStop[lang] : UI_COPY.tourStart[lang]}</span>
+            <Icon size={19} />
+            <span>{label[lang]}</span>
           </button>
-
-          <button
-            type="button"
-            onClick={onCycleMood}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white whitespace-nowrap shrink-0 cursor-pointer md:min-h-0"
-          >
-            <Palette className="h-3.5 w-3.5 text-amber-300" />
-            <span>{UI_COPY.moods[mood][lang]}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleRain}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer md:min-h-0 ${
-              rainOn
-                ? 'border-sky-400/50 bg-sky-500/15 text-sky-200'
-                : 'border-white/10 bg-white/5 text-slate-300 hover:text-white'
-            }`}
-          >
-            <CloudRain className="h-3.5 w-3.5" />
-            <span>{UI_COPY.rain[lang]}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleAudio}
-            aria-label={audioOn ? UI_COPY.soundOn[lang] : UI_COPY.soundOff[lang]}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer md:min-h-0 ${
-              audioOn
-                ? 'border-pink-400/50 bg-pink-500/15 text-pink-200'
-                : 'border-white/10 bg-white/5 text-slate-300 hover:text-white'
-            }`}
-          >
-            {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-            <span>{audioOn ? UI_COPY.soundOn[lang] : UI_COPY.soundOff[lang]}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleBloom}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer md:min-h-0 ${
-              bloomOn
-                ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                : 'border-white/10 bg-white/5 text-slate-300 hover:text-white'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>{UI_COPY.bloom[lang]}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onResetOverview}
-            aria-label={UI_COPY.reset[lang]}
-            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white whitespace-nowrap shrink-0 cursor-pointer md:min-h-0"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>{UI_COPY.reset[lang]}</span>
-          </button>
-        </div>
+        ))}
       </div>
     </div>
   );

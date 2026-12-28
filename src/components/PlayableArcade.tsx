@@ -83,6 +83,8 @@ export const PlayableArcade: React.FC<{ lang: Language }> = ({ lang }) => {
     startTriggerRef.current = startGame;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.altKey || e.ctrlKey) return;
+      if (e.key === ' ' && (e.target as HTMLElement)?.closest('button, a, input')) return;
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') controlsRef.current.left = true;
       if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') controlsRef.current.right = true;
       if (e.key === ' ' || e.key === 'ArrowUp') {
@@ -275,6 +277,7 @@ export const PlayableArcade: React.FC<{ lang: Language }> = ({ lang }) => {
       <div className="grid grid-cols-3 gap-2">
         <button
           type="button"
+          onPointerCancel={() => { controlsRef.current = {left:false,right:false,fire:false}; }}
           onPointerDown={() => {
             controlsRef.current.left = true;
           }}
@@ -290,6 +293,7 @@ export const PlayableArcade: React.FC<{ lang: Language }> = ({ lang }) => {
         </button>
         <button
           type="button"
+          onPointerCancel={() => { controlsRef.current = {left:false,right:false,fire:false}; }}
           onPointerDown={() => {
             controlsRef.current.fire = true;
             if (gameState !== 'playing') startTriggerRef.current();
@@ -306,6 +310,7 @@ export const PlayableArcade: React.FC<{ lang: Language }> = ({ lang }) => {
         </button>
         <button
           type="button"
+          onPointerCancel={() => { controlsRef.current = {left:false,right:false,fire:false}; }}
           onPointerDown={() => {
             controlsRef.current.right = true;
           }}

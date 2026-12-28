@@ -89,13 +89,14 @@ export function createSteamShaderMaterial(): THREE.ShaderMaterial {
         vLife = life;
 
         vec3 pos = position;
-        pos.y += life * 0.95;
+        pos.y += life * 0.69;
+        pos.x += life*life*.42 + .029*sin(uTime*1.7+life*9.0);
         pos.x += sin(life * 6.2831 + aOffset * 12.0) * (0.04 + life * aRadius);
         pos.z += cos(life * 5.0 + aOffset * 8.0) * (0.04 + life * aRadius);
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = clamp((24.0 + life * 32.0) / max(-mvPosition.z, 0.5), 2.0, 26.0);
+        gl_PointSize = clamp((57.0 + life * 112.0) / max(-mvPosition.z, 0.5), 3.0, 144.0);
       }
     `,
     fragmentShader: `
@@ -108,7 +109,7 @@ export function createSteamShaderMaterial(): THREE.ShaderMaterial {
         float fadeIn = smoothstep(0.0, 0.22, vLife);
         float fadeOut = 1.0 - smoothstep(0.45, 1.0, vLife);
         float soft = pow(1.0 - d * 2.0, 2.0);
-        gl_FragColor = vec4(0.95, 0.96, 1.0, soft * fadeIn * fadeOut * 0.36);
+        gl_FragColor = vec4(0.95, 0.96, 1.0, soft * fadeIn * fadeOut * 0.053);
       }
     `,
     transparent: true,
@@ -141,7 +142,8 @@ export function createRainShaderMaterial(): THREE.ShaderMaterial {
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         gl_PointSize = clamp(14.0 / max(-mvPosition.z, 1.0), 1.5, 4.5);
-        vAlpha = uOpacity * smoothstep(-0.1, 0.8, pos.y) * (1.0 - smoothstep(6.2, 7.4, pos.y));
+        float sheltered = (abs(pos.x)<2.1 && pos.z > -2.04 && pos.z < 2.11 && pos.y < 3.05) ? 1.0 : 0.0;
+        vAlpha = (1.0-sheltered) * uOpacity * smoothstep(-0.1, 0.8, pos.y) * (1.0 - smoothstep(6.2, 7.4, pos.y));
       }
     `,
     fragmentShader: `

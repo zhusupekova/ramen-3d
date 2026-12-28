@@ -17,34 +17,67 @@ import { PlayableArcade } from './PlayableArcade';
 import type { HologramMode } from '../three/buildRamenShop';
 
 interface StationModalProps {
+  projectIndex: number;
+  onProject: (index: number) => void;
   lang: Language;
   activeStation: StationId;
   hologramMode: HologramMode;
   onChangeHologramMode: (mode: HologramMode) => void;
   onDispenseDrink: (color: string) => void;
+  onInteract: () => void;
   onClose: () => void;
   onSelectStation: (station: StationId) => void;
 }
 
 export const StationModal: React.FC<StationModalProps> = ({
   lang,
+  projectIndex,
+  onProject,
   activeStation,
   hologramMode,
   onChangeHologramMode,
   onDispenseDrink,
+  onInteract,
   onClose,
   onSelectStation,
 }) => {
-  const [selectedProjectId, setSelectedProjectId] = useState<string>(PROJECTS[0].id);
+
   const [selectedArticleId, setSelectedArticleId] = useState<string>(ARTICLES[0].id);
   const [dispensedDrink, setDispensedDrink] = useState<VendingDrink | null>(null);
   const [arcadeTab, setArcadeTab] = useState<'play' | 'info'>('play');
   const [emailCopied, setEmailCopied] = useState(false);
 
+  const copyTimer = React.useRef<number | undefined>(undefined);
+  React.useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+  const panel = React.useRef<HTMLElement>(null);
+  const open = activeStation !== 'overview';
+  React.useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    return () => {
+      if (previous?.isConnected && previous !== document.body) previous.focus();
+      else document.querySelector<HTMLButtonElement>('nav button')?.focus();
+    };
+  }, [open]);
+  React.useEffect(() => {
+    panel.current?.querySelector('button')?.focus({preventScroll:true});
+    panel.current?.querySelector('.ramen-scroll')?.scrollTo(0,0);
+  }, [activeStation]);
+
+  React.useEffect(() => {
+    if (activeStation !== 'projects') return;
+    const scroll = panel.current?.querySelector('.ramen-scroll');
+    const details = scroll?.querySelector('h3');
+    if (scroll && details && matchMedia('(max-width: 767px)').matches) {
+      const offset = details.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+      scroll.scrollTop += offset - 42;
+    }
+  }, [projectIndex]);
+
   if (activeStation === 'overview') return null;
 
   const preset = CAMERA_PRESETS[activeStation];
-  const activeProject = PROJECTS.find((p) => p.id === selectedProjectId) ?? PROJECTS[0];
+  const activeProject = PROJECTS[projectIndex] ?? PROJECTS[0];
   const activeArticle = ARTICLES.find((a) => a.id === selectedArticleId) ?? ARTICLES[0];
 
   const handleDispense = (drink: VendingDrink) => {
@@ -58,17 +91,17 @@ export const StationModal: React.FC<StationModalProps> = ({
     try {
       await navigator.clipboard.writeText(ABOUT_PROFILE.email);
       setEmailCopied(true);
-      window.setTimeout(() => setEmailCopied(false), 2000);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setEmailCopied(false), 2000);
     } catch {
-      // Fallback if clipboard API is restricted
-      setEmailCopied(true);
-      window.setTimeout(() => setEmailCopied(false), 2000);
+      setEmailCopied(false);
+      window.prompt(lang === 'ru' ? 'Скопируйте адрес' : 'Copy email', ABOUT_PROFILE.email);
     }
   };
 
   return (
-    <aside
-      aria-label={`${preset.label[lang]} Panel`}
+    <aside ref={panel} onPointerDown={onInteract} onKeyDown={onInteract}
+      aria-label={preset.label[lang]}
       className="fixed inset-x-2 bottom-[74px] z-30 flex max-h-[50vh] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0c111e]/95 shadow-2xl md:inset-x-auto md:right-4 md:top-4 md:bottom-24 md:max-h-none md:w-[min(440px,calc(100vw-2rem))] md:rounded-xl"
     >
       {/* Mobile Sheet Handle */}
@@ -106,15 +139,15 @@ export const StationModal: React.FC<StationModalProps> = ({
         {activeStation === 'projects' && (
           <>
             <div className="grid grid-cols-2 gap-2">
-              {PROJECTS.map((proj) => {
+              {PROJECTS.map((proj,index) => {
                 const isActive = proj.id === activeProject.id;
                 return (
                   <button
-                    key={proj.id}
+                    key={proj.id} aria-pressed={isActive}
                     type="button"
                     onClick={() => {
                       ramenAudio.playNeonClick();
-                      setSelectedProjectId(proj.id);
+                      onProject(index);
                     }}
                     className={`rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
                       isActive
@@ -122,7 +155,7 @@ export const StationModal: React.FC<StationModalProps> = ({
                         : 'border-white/10 bg-white/[0.02] text-slate-300 hover:bg-white/[0.06]'
                     }`}
                   >
-                    <p className="font-display text-sm font-semibold truncate">{proj.title[lang]}</p>
+                    <p className="font-display text-sm font-semibold">{proj.title[lang]}</p>
                     <p className="mt-0.5 font-mono-tech text-[11px] text-slate-400 truncate">
                       {proj.category[lang]} · {proj.year}
                     </p>
@@ -136,7 +169,7 @@ export const StationModal: React.FC<StationModalProps> = ({
                 <div className="text-xs font-mono-tech text-cyan-300">
                   {activeProject.jpTitle} · {activeProject.metrics[lang]}
                 </div>
-                <h3 className="mt-1 font-display text-lg font-bold text-white">
+                <h3 aria-live="polite" className="mt-1 font-display text-lg font-bold text-white">
                   {activeProject.title[lang]}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">

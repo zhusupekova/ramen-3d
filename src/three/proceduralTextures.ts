@@ -153,7 +153,8 @@ export function createVerticalKanjiSignTexture(anisotropy: number): THREE.Canvas
   return configureColorTexture(canvas, anisotropy);
 }
 
-export function drawProjectsBoard(canvas: HTMLCanvasElement, lang: Language = 'en'): void {
+export const boardRows = { top:152, pitch:112, height:92, count:4 };
+export function drawProjectsBoard(canvas: HTMLCanvasElement, lang: Language = 'en', selected = -1): void {
   const ctx = canvas.getContext('2d')!;
   ctx.save();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -196,7 +197,7 @@ export function drawProjectsBoard(canvas: HTMLCanvasElement, lang: Language = 'e
   ctx.shadowBlur = 4;
   ctx.font = '700 26px "JetBrains Mono", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(lang === 'ru' ? '[ НАЖМИТЕ ДЛЯ ОБЗОРА ]' : '[ CLICK TO INSPECT ]', canvas.width - 54, 82);
+  ctx.fillText(lang === 'ru' ? '[ ВЫБЕРИТЕ ПРОЕКТ ]' : '[ SELECT PROJECT ]', canvas.width - 54, 82);
   ctx.textAlign = 'left';
 
   const items =
@@ -215,13 +216,17 @@ export function drawProjectsBoard(canvas: HTMLCanvasElement, lang: Language = 'e
         ];
 
   items.forEach((item, idx) => {
-    const y = 152 + idx * 112;
+    const y = boardRows.top + idx * boardRows.pitch;
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-    ctx.fillRect(36, y, canvas.width - 72, 92);
+    ctx.fillStyle = idx === selected ? item.color+'52' : 'rgba(15, 23, 42, 0.86)';
+    ctx.fillRect(36, y, canvas.width - 72, boardRows.height);
+    if (idx === selected) {
+      ctx.fillStyle = item.color;
+      ctx.fillRect(36,y,12,boardRows.height);
+    }
     ctx.strokeStyle = item.color;
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(36, y, canvas.width - 72, 92);
+    ctx.strokeRect(36, y, canvas.width - 72, boardRows.height);
 
     ctx.fillStyle = item.color;
     ctx.shadowColor = item.color;
@@ -756,15 +761,17 @@ export function createWoodCounterTexture(anisotropy: number): THREE.CanvasTextur
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#7c4a2d';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  for (let y = 0; y < canvas.height; y += 3) {
-    const delta = Math.sin(y * 0.12) * 14 + (Math.random() - 0.5) * 10;
-    ctx.fillStyle = `rgb(${124 + delta}, ${74 + delta * 0.6}, ${45 + delta * 0.4})`;
-    ctx.fillRect(0, y, canvas.width, 3);
+  const grain=ctx.createImageData(512,256);
+  for(let y=0;y<256;y++)for(let x=0;x<512;x++){
+    const u=x*Math.PI/256;
+    const knot=Math.hypot((x-215)*.37,(y-126));
+    const v=y+2.8*Math.sin(u+.039*y)+1.3*Math.sin(3*u-.05*y)+11*Math.exp(-knot*knot/400);
+    const line=Math.sin(v*2.8+.7*Math.sin(v*3.5));
+    const value=9*Math.sin(v*.314)+5*Math.sin(v*1.1)+8*line+9*(Math.random()-.5)-27*Math.exp(-knot*knot/34);
+    const i=4*(y*512+x);
+    grain.data[i]=139+value;grain.data[i+1]=76+.72*value;grain.data[i+2]=41+.48*value;grain.data[i+3]=255;
   }
-
+  ctx.putImageData(grain,0,0);
   return configureColorTexture(canvas, anisotropy, [2, 1]);
 }
 
@@ -908,4 +915,33 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+// Small enamel badge shared by both sides of the delivery case.
+export function deliveryBadge() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffead0';
+  ctx.fillRect(0,0,256,256);
+  ctx.fillStyle = '#c83226';
+  ctx.beginPath();
+  ctx.arc(128,123,104,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle=ctx.strokeStyle='#fff1ce';
+  ctx.lineWidth=9;
+  ctx.lineCap='round';
+  for (const x of [96,128,160]) {
+    ctx.beginPath();
+    ctx.moveTo(x,100);
+    ctx.bezierCurveTo(x+20,81,x-19,77,x,55);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.ellipse(128,120,78,57,0,0,Math.PI);
+  ctx.fill();
+  ctx.fillRect(98,181,60,10);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
 }

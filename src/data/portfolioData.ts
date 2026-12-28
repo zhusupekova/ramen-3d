@@ -37,8 +37,8 @@ export const CAMERA_PRESETS: Record<StationId, CameraPreset> = {
       ru: 'Тяните для вращения · Колёсико — зум · Нажмите на объект',
     },
     accent: '#ff4d8d',
-    position: [7.4, 5.1, 8.2],
-    target: [0, 1.85, 0.25],
+    position: [5.45, 4.35, 10.1],
+    target: [0, 2.14, 0.25],
   },
   projects: {
     id: 'projects',
@@ -50,8 +50,8 @@ export const CAMERA_PRESETS: Record<StationId, CameraPreset> = {
       ru: 'Цифровое меню Сезим · WebGL, UI и 3D-разработка',
     },
     accent: '#22d3ee',
-    position: [-0.35, 3.05, 4.15],
-    target: [-0.35, 2.95, 1.48],
+    position: [-0.35, 3.36, 4.4],
+    target: [-0.35, 3.24, 1.91],
   },
   about: {
     id: 'about',
@@ -76,8 +76,8 @@ export const CAMERA_PRESETS: Record<StationId, CameraPreset> = {
       ru: 'Проектор на крыше · Интерактивное облако частиц GLSL',
     },
     accent: '#38bdf8',
-    position: [3.35, 5.25, 2.65],
-    target: [1.05, 4.15, -0.55],
+    position: [3.77, 5.25, 2.65],
+    target: [1.47, 4.15, -0.55],
   },
   arcade: {
     id: 'arcade',
@@ -162,12 +162,12 @@ export const PROJECTS: ProjectItem[] = [
     },
     highlights: {
       en: [
-        'Procedural multi-part 3D stall with animated Cyber-Chef, delivery moped, and waving Maneki-Neko',
+        'Procedural multi-part 3D stall with animated Sezim preparing ramen, delivery moped, and waving Maneki-Neko',
         'Live bilingual EN / RU switching that updates both UI drawers and 3D signage textures',
         'Smooth exponentially damped camera choreography with raycasted hitboxes and guided tour mode',
       ],
       ru: [
-        'Многосоставная 3D-сцена с роботом-поваром, мопедом доставки и машущим лапкой манэки-нэко',
+        'Многосоставная 3D-сцена с Сезим за стойкой, мопедом доставки и машущим лапкой манэки-нэко',
         'Мгновенное переключение RU / EN с синхронным обновлением интерфейса и 3D-вывесок на сцене',
         'Плавные перелёты камеры с экспоненциальным затуханием, слоями рейкастинга и режимом авто-тура',
       ],
@@ -560,8 +560,8 @@ export const CREDITS_LIST = [
       ru: 'Процедурная графика и шейдеры',
     },
     detail: {
-      en: '100% procedural geometries, dynamic EN/RU Canvas2D textures, animated Maneki-Neko & Cyber-Chef, plus GLSL rain, ripples, steam, and hologram.',
-      ru: 'Вся 3D-геометрия, двуязычные вывески EN/RU, машущий манэки-нэко, шеф-робот, дождь, лужи и голограмма создаются кодом.',
+      en: '100% procedural geometries, dynamic EN/RU Canvas2D textures, animated Maneki-Neko & Sezim preparing ramen, plus GLSL rain, ripples, steam, and hologram.',
+      ru: 'Вся 3D-геометрия, двуязычные вывески EN/RU, машущий манэки-нэко, Сезим за приготовлением рамена, дождь, лужи и голограмма создаются кодом.',
     },
   },
   {
