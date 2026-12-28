@@ -14,16 +14,26 @@ test('Sezim’s Ramen renders and responds to navigation', async (t) => {
   page.on('pageerror', (error) => errors.push(error.message));
   const response = await page.goto(server.resolvedUrls.local[0], { waitUntil: 'domcontentloaded' });
   assert.equal(response.status(), 200);
+  await page.getByRole('button', { name: 'НАЧАТЬ', exact: true }).click();
   await page.locator('body').getByText('Раменная Сезим', { exact: false }).first().waitFor();
   await page.locator('canvas').first().waitFor();
   await page.getByRole('button', { name: /^en$/i }).click();
   await page.getByText('Projects', { exact: true }).first().waitFor();
   const station = (id) => page.locator('main[data-station="' + id + '"]');
   const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Order ramen').click();
+  await page.getByLabel('Ramen order').waitFor();
+  await page.getByRole('button', { name: /^Miso/ }).click();
+  await button('Nori').click();
+  await button('SEND TO THE KITCHEN').click();
+  await page.getByRole('heading', { name: 'Order sent to the kitchen' }).waitFor();
+  assert.match(await page.locator('.order-confirmation').innerText(), /preparing your ramen/i);
+  await button('Close order').click();
+  await page.locator('canvas[data-view="overview"]').waitFor();
   const download = page.waitForEvent('download');
   await button('Save scene as PNG').click();
   const photo = await download;
-  assert.equal(photo.suggestedFilename(), 'sezims-ramen-cyber-overview.png');
+  assert.equal(photo.suggestedFilename(), 'sezims-ramen-izakaya-overview.png');
   const stream = await photo.createReadStream();
   const chunks = [];
   for await (const part of stream) chunks.push(part);
@@ -54,6 +64,7 @@ test('Sezim’s Ramen renders and responds to navigation', async (t) => {
   assert.equal(await rows.nth(2).getAttribute('aria-pressed'), 'true');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.reload();
+  await page.getByRole('button', { name: 'START', exact: true }).click();
   await button('Projects').waitFor();
   await button('View projects ↗').click();
   await station('projects').locator('aside').waitFor();
@@ -90,6 +101,11 @@ test('Sezim’s Ramen renders and responds to navigation', async (t) => {
       assert.ok(box.y >= 0 && box.y + box.height <= (await page.locator('nav').boundingBox()).y);
     }
   }
+  await button('Order ramen').click();
+  const orderBox = await page.locator('.ramen-order-panel').boundingBox();
+  const dockBox = await page.locator('nav').boundingBox();
+  assert.ok(orderBox.y >= 0 && orderBox.y + orderBox.height <= dockBox.y);
+  await button('Close order').click();
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
@@ -102,6 +118,7 @@ test('Sezim’s Ramen renders and responds to navigation', async (t) => {
     });
   });
   await page.reload();
+  await page.getByRole('button', { name: /^(НАЧАТЬ|START)$/ }).click();
   await page.getByRole('status').waitFor();
   await button('Проекты').click();
   await station('projects').locator('aside').waitFor();

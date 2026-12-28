@@ -4,6 +4,7 @@ import { arcadeSign } from './arcadeSign';
 import { streetLight, paperGlow } from './streetLight';
 import * as THREE from 'three';
 import type { Language, StationId } from '../data/portfolioData';
+import { RAMEN_BROTHS, type RamenOrderSelection, type RamenToppingId } from '../data/ramenOrderData';
 import {
   boardRows, createAboutScreenTexture,
   createArcadeMarqueeTexture,
@@ -56,6 +57,7 @@ export interface RamenShopSceneHandle {
   stations: Map<StationId, InteractiveStation>;
   setHologramMode: (mode: HologramMode) => void;
   setLanguage: (lang: Language) => void;
+  serveRamen: (order: RamenOrderSelection) => void;
   triggerDrinkDrop: (colorHex: string) => void;
   projectAt: (ray:THREE.Raycaster) => number | undefined;
   selectProject: (index:number) => void;
@@ -897,6 +899,11 @@ export function buildRamenShop(
 
   bowlGroup.add(eggWhite,eggYolk,chashu,nori);
   shopGroup.add(bowlGroup);
+  const bowlToppings: Record<RamenToppingId, THREE.Object3D[]> = {
+    egg: [eggWhite, eggYolk],
+    chashu: [chashu],
+    nori: [nori],
+  };
 
   // Under-counter warm LED accent strip
   const underCounterLed = new THREE.Mesh(
@@ -1006,6 +1013,7 @@ export function buildRamenShop(
   const bowlSteam = createSteamPoints(42, 0.09);
   bowlSteam.position.set(0.05, 1.3, 0.98);
   shopGroup.add(bowlSteam);
+  let orderPulse = 0;
 
   const potSteam = createSteamPoints(32, 0.18);
   potSteam.position.set(-0.45, 1.48, -1.38);
@@ -1918,6 +1926,18 @@ export function buildRamenShop(
     lastScreenDraw = -1;
   };
 
+  const serveRamen = (order: RamenOrderSelection) => {
+    const broth = RAMEN_BROTHS.find((option) => option.id === order.broth);
+    if (broth) brothMat.color.setHex(broth.tint);
+    const selectedToppings = new Set(order.toppings);
+    for (const id of ['egg', 'chashu', 'nori'] as const) {
+      bowlToppings[id].forEach((object) => {
+        object.visible = selectedToppings.has(id);
+      });
+    }
+    orderPulse = 1;
+  };
+
   const update = (
     elapsed: number,
     delta: number,
@@ -1930,6 +1950,10 @@ export function buildRamenShop(
     glint.position.set((sweep-.5)*1.6,.55,.068);
     glint.material.opacity = Math.sin(sweep*Math.PI);
     chef.update(elapsed);
+    orderPulse = Math.max(0, orderPulse - delta / 1.25);
+    const serveScale = orderPulse > 0 ? Math.sin((1 - orderPulse) * Math.PI) * 0.085 : 0;
+    bowlGroup.scale.setScalar(1 + serveScale);
+    bowlSteam.scale.setScalar(1 + serveScale * 1.5);
     // Subtle variations from the warm lamps, independent of frame rate.
     counterGlow.intensity = .93 + .019*Math.sin(elapsed*1.38) + .008*Math.sin(elapsed*4.7);
     kitchenLight.intensity = 1.65 + .055*Math.sin(elapsed*1.86);
@@ -2041,6 +2065,7 @@ export function buildRamenShop(
     stations,
     setHologramMode,
     setLanguage,
+    serveRamen,
     triggerDrinkDrop,
     update,
     projectAt(ray) {
