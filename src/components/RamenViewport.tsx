@@ -9,6 +9,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { PROJECTS, CAMERA_PRESETS, UI_COPY, type Language, type StationId } from '../data/portfolioData';
+import type { RamenOrderEvent } from '../data/ramenOrderData';
 import { buildRamenShop, type HologramMode, type RamenShopSceneHandle } from '../three/buildRamenShop';
 
 export type AtmosphereMood = 'cyber' | 'izakaya' | 'vapor';
@@ -25,6 +26,7 @@ interface RamenViewportProps {
   rainEnabled: boolean;
   mood: AtmosphereMood;
   hologramMode: HologramMode;
+  orderEvent: RamenOrderEvent | null;
   dispensedDrinkEvent: { color: string; token: number } | null;
   onSelectStation: (station: StationId) => void;
   onUserOrbitStart?: () => void;
@@ -79,6 +81,7 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
   rainEnabled,
   mood,
   hologramMode,
+  orderEvent,
   dispensedDrinkEvent,
   onSelectStation,
   onUserOrbitStart,
@@ -92,6 +95,9 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
   const [hoverTag, setHoverTag] = useState<HoverTag | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+
+  const orderEventRef = useRef(orderEvent);
+  orderEventRef.current = orderEvent;
 
   const langRef = useRef(lang);
   langRef.current = lang;
@@ -161,6 +167,10 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
   }, [hologramMode]);
 
   useEffect(() => {
+    if (orderEvent) shopRef.current?.serveRamen(orderEvent);
+  }, [orderEvent]);
+
+  useEffect(() => {
     if (dispensedDrinkEvent) {
       shopRef.current?.triggerDrinkDrop(dispensedDrinkEvent.color);
     }
@@ -196,7 +206,7 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(renderer.domElement);
 
     const onContextLost = (e: Event) => {
@@ -301,6 +311,7 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const shop = buildRamenShop(maxAniso, pixelRatio, langRef.current);
     shopRef.current = shop;
+    if (orderEventRef.current) shop.serveRamen(orderEventRef.current);
     scene.add(shop.root);
     const pavement = isSoftwareGl ? null : wetStreet();
     if (pavement) scene.add(pavement);
@@ -423,7 +434,8 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
     };
     window.addEventListener('resize', onResize);
 
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
+    timer.connect(document);
     let frameId = 0;
     let disposed = false;
     let lastShadow = 0;
@@ -451,8 +463,9 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
         frameId = requestAnimationFrame(tick);
         return;
       }
-      const delta = Math.min(clock.getDelta(), 0.08);
-      const elapsed = clock.elapsedTime;
+      timer.update();
+      const delta = Math.min(timer.getDelta(), 0.08);
+      const elapsed = timer.getElapsed();
       if (!reduce.matches && elapsed - lastShadow > 0.099) {
         keyLight.shadow.needsUpdate = true;
         lastShadow = elapsed;
@@ -584,6 +597,7 @@ export const RamenViewport: React.FC<RamenViewportProps> = ({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       controls.dispose();
+      timer.dispose();
       pavement?.geometry.dispose();
       pavement?.dispose();
       shop.dispose();
